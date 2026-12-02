@@ -1,4 +1,17 @@
-from megaproxy_server.models import AdminAccess, Host, HttpsService, HttpsUser, Inventory, Services, SshAuthentication, SshService, SshUser
+import sys
+
+from megaproxy_server import cli
+from megaproxy_server.models import (
+    AdminAccess,
+    Host,
+    HttpsService,
+    HttpsUser,
+    Inventory,
+    Services,
+    SshAuthentication,
+    SshService,
+    SshUser,
+)
 from megaproxy_server.users import active_users, remove_users
 
 
@@ -27,3 +40,12 @@ def test_remove_https_and_ssh_users() -> None:
     assert inventory.hosts["one"].services.ssh.removed_users == ["mp-alice"]
     assert inventory.users.https[0].ssh_users == ["mp-bob"]
     Inventory.model_validate(inventory.model_dump())
+
+
+def test_list_users_prints_only_account_labels(monkeypatch, capsys) -> None:
+    monkeypatch.setattr(sys, "argv", ["mega-proxy", "-i", "inventory.example.yml", "list-users"])
+    cli.main()
+    assert capsys.readouterr().out.splitlines() == [
+        "ALL HOSTS / HTTPS / alice",
+        "ALL HOSTS / SSH / mp-alice",
+    ]

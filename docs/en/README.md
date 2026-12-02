@@ -441,6 +441,8 @@ output to an unprotected file or CI log.
 
 ## Users, Vault and hooks
 
+`./mega-proxy list-users` lists each proxy user’s service and login from inventory without passwords or keys.
+
 `remove-users` marks users for removal in inventory; run `apply` to remove HTTPS users from GOST. Removed SSH users also enter the
 global `removed_ssh` tombstone list; the next apply deletes their system accounts and root-owned
 authorized-key files on every SSH host. The last user of an enabled service cannot be removed.
