@@ -57,6 +57,7 @@ def parser() -> argparse.ArgumentParser:
     summary = sub.add_parser("summary", help="Print credentials for a password manager")
     commands.append(summary)
     summary.add_argument("login", nargs="?", help="Show only this login")
+    commands.append(sub.add_parser("list-users", help="List proxy users configured in inventory"))
     commands.append(sub.add_parser("remove-users", help="Remove one or more proxy user accounts"))
     commands.append(sub.add_parser("link-users", help="Choose SSH accounts for each HTTPS user"))
     commands.append(sub.add_parser("vault-secrets", help="Encrypt only secret inventory fields with Ansible Vault"))
@@ -108,7 +109,7 @@ def run_ansible(path: Path, playbook: str, *, check: bool = False, limit: str | 
 
 
 def interactive_command() -> str:
-    value = questionary.select("MegaProxy Server", choices=[questionary.Choice("Add a host", "add-host"), questionary.Choice("Bootstrap administrative access", "bootstrap"), questionary.Choice("Validate configuration", "validate"), questionary.Choice("Plan changes", "plan"), questionary.Choice("Apply configuration", "apply"), questionary.Choice("Verify configured servers (after apply)", "verify"), questionary.Choice("Encrypt inventory secrets with Ansible Vault", "vault-secrets"), questionary.Choice("Remove proxy users", "remove-users"), questionary.Choice("Link HTTPS users to SSH accounts", "link-users"), questionary.Choice("Show credential summary", "summary"), questionary.Choice("Generate all client configuration formats", "configs"), questionary.Choice("Export MegaProxy profiles", "export"), questionary.Choice("List configured SSH jump chains", "jumps")]).ask()
+    value = questionary.select("MegaProxy Server", choices=[questionary.Choice("Add a host", "add-host"), questionary.Choice("Bootstrap administrative access", "bootstrap"), questionary.Choice("Validate configuration", "validate"), questionary.Choice("Plan changes", "plan"), questionary.Choice("Apply configuration", "apply"), questionary.Choice("Verify configured servers (after apply)", "verify"), questionary.Choice("Encrypt inventory secrets with Ansible Vault", "vault-secrets"), questionary.Choice("List proxy users", "list-users"), questionary.Choice("Remove proxy users", "remove-users"), questionary.Choice("Link HTTPS users to SSH accounts", "link-users"), questionary.Choice("Show credential summary", "summary"), questionary.Choice("Generate all client configuration formats", "configs"), questionary.Choice("Export MegaProxy profiles", "export"), questionary.Choice("List configured SSH jump chains", "jumps")]).ask()
     if value is None:
         raise KeyboardInterrupt
     return value
@@ -171,6 +172,10 @@ def main() -> None:
             link_users(inventory)
             save(path, inventory)
             print(f"Updated SSH account links in {path}")
+            return
+        if command == "list-users":
+            for user in active_users(inventory):
+                print(user.label)
             return
         if command == "remove-users":
             candidates = active_users(inventory)
