@@ -62,7 +62,7 @@
       ansible.builtin.assert:
         that:
           - config_api_snapshot.json.schema == 'net.megaproxy487.config'
-          - config_api_snapshot.json.version == 8
+          - config_api_snapshot.json.version == 9
           - config_api_snapshot.json.profiles | length > 0
         fail_msg: "Configuration API returned an invalid snapshot"
       no_log: true

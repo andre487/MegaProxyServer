@@ -11,9 +11,17 @@ from typing import Any
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 from jsonschema import Draft202012Validator
 
-from .config_api import AccessDenied, MAX_RESPONSE, credential_bytes, derive_key, render_config, unlock, user_id
+from . import config_api, config_generators
+from .config_api import MAX_RESPONSE, AccessDenied, credential_bytes, derive_key, unlock, user_id
 from .export import _secret
-from .inventory import ROOT, atomic_write, https_jump_routes, https_profile_routes, https_routes, ssh_jump_routes
+from .inventory import (
+    ROOT,
+    atomic_write,
+    https_jump_routes,
+    https_profile_routes,
+    https_routes,
+    ssh_jump_routes,
+)
 from .models import ConfigApiService, Inventory
 
 
@@ -24,7 +32,8 @@ def public_url(service: ConfigApiService) -> str:
 
 
 def validate_config(document: dict[str, Any], *, allow_legacy: bool = False) -> None:
-    schema = json.loads((ROOT / "schemas/megaproxy-v8.schema.json").read_text())
+    version = 9 if document.get("version") == 9 else 8
+    schema = json.loads((ROOT / f"schemas/megaproxy-v{version}.schema.json").read_text())
     if allow_legacy and document.get("version") == 7:
         # Generated v7 exports use the common fields, without the v8 transports.
         schema["properties"]["version"]["const"] = 7
@@ -146,17 +155,19 @@ def build_bundle(inventory: Inventory, previous: dict[str, Any] | None = None) -
             entry = {"auth_salt": auth_salt.hex(), "verifier": verifier.hex(), "encryption_salt": encryption_salt.hex(), "nonce": nonce.hex(), "ciphertext": ciphertext.hex()}
         bundle["users"][identity] = entry
     for user in inventory.users.https:
-        try:
-            document = render_config(bundle, user.name, user.password, url=bundle["urls"][0] if bundle["urls"] else None)
-        except (TypeError, KeyError, AttributeError):
-            raise ValueError("Invalid client_config structure") from None
-        validate_config(document)
-        for client in ("browser_chromium", "browser_firefox", "android"):
+        payload = unlock(bundle, user.name, user.password)
+        url = bundle["urls"][0] if bundle["urls"] else None
+        for client in ("", "browser_chromium", "browser_firefox", "android"):
             try:
-                projected = render_config(bundle, user.name, user.password, client, url=bundle["urls"][0] if bundle["urls"] else None)
+                snapshot = config_api.build_snapshot(bundle, payload, user.name, user.password, client, url=url)
             except AccessDenied:
+                if not client:
+                    raise
                 continue  # This user may have no profiles supported by that client.
-            validate_config(projected)
+            except (TypeError, KeyError, AttributeError):
+                raise ValueError("Invalid client_config structure") from None
+            for generate in (config_generators.v8, config_generators.v9):
+                validate_config(generate(snapshot))
     return bundle
 
 

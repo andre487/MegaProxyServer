@@ -126,7 +126,7 @@ FoxyProxy, SuperProxy и ProxyList содержат сначала прямые 
 
 `GET /api/config` принимает Basic Auth с UTF-8 логином и паролем из `users.https`.
 Сервис проверяет пару через scrypt с индивидуальной случайной солью, после чего создаёт
-MegaProxy JSON v8 непосредственно для запроса. Логин и пароль HTTPS-профилей берутся
+MegaProxy JSON непосредственно для запроса. Логин и пароль HTTPS-профилей берутся
 из запроса, а не из сохранённого открытого конфига. Каждый пользователь получает свои
 HTTPS-профили всех маршрутов inventory.
 
@@ -177,10 +177,10 @@ users:
 SOCKS5-профили генерируются только при `socks5.enabled: true`; SOCKS5 не рекомендуется
 из-за отсутствия шифрования транспорта и реквизитов аутентификации.
 
-Используются [формат v8](https://github.com/andre487/MegaProxyConfig/blob/5c0758c855712415bf2f1dfd6f9a97fd92d5dfee/docs/configuration.md)
-и [протокол доставки](https://github.com/andre487/MegaProxyConfig/blob/5c0758c855712415bf2f1dfd6f9a97fd92d5dfee/docs/subscription-protocol.md).
+Используются [формат v9](https://github.com/andre487/MegaProxyConfig/blob/faa146a03b004287ebd39ea2e6a51a9ea235e080/docs/configuration.md)
+и [протокол доставки](https://github.com/andre487/MegaProxyConfig/blob/faa146a03b004287ebd39ea2e6a51a9ea235e080/docs/subscription-protocol.md).
 Схемы и LICENSE сохранены в `schemas/`; commit и SHA-256 зафиксированы в
-[lock-файле](../../schemas/megaproxy-config.lock.json). Проверки работают без скачивания `main`.
+lock-файлах для [v8](../../schemas/megaproxy-config.lock.json) и [v9](../../schemas/megaproxy-config-v9.lock.json). Проверки работают без скачивания `main`.
 Выбор 403 вместо стандартного 401 с Basic challenge сделан намеренно по политике этого API.
 
 Ответ — снимок профилей со стабильными ID, без дополнительной обёртки и перенаправлений.
@@ -205,7 +205,9 @@ SOCKS5-профили; SSH/jump/MASQUE-профили и Android-поля в э�
 Chromium не получает SOCKS5 с реквизитами; для Firefox проверяется лимит 255 UTF-8 байт.
 Значения `android` и `android_megaproxy` выбирают Android-проекцию без IPv6 endpoints
 и browser-полей; SOCKS5 и MASQUE сохраняются. Для них требуется совместимая версия клиента.
-Без заголовка или с неизвестным значением возвращается общий формат v8.
+Без ID клиента или с неизвестным ID возвращается общая конфигурация v9.
+При отсутствии версии API по умолчанию выдаёт v9. Для Android ниже 1.5.0 и BrowserMegaProxy ниже 1.2.9 выдаётся v8. Нераспознанная непустая версия этих приложений также получает v8. MegaProxyTools передаёт Unix-время коммита в секундах. Начиная с `1796377215` включительно сервер выдаёт v9. Более ранняя метка, `0+unreleased` или некорректная непустая версия получают v8. Граница соответствует [первому коммиту с поддержкой v9 в main](https://github.com/andre487/MegaProxyTools/commit/a1282ea).
+В v9 явные общие настройки TLS передаются в `android.tls`, в v8 — в корневом `tls`. Поле `tls` отдельного профиля сохраняется в обеих версиях.
 Заголовок клиента не расширяет права на SSH-аккаунты.
 
 `X-MegaProxy-Version` — версия приложения клиента. ETag учитывает пользователя, выбранный
@@ -303,7 +305,7 @@ curl --fail --silent --show-error --basic --netrc-file ./credentials.netrc \
 uv run --frozen python tests/integration/config_api.py --nginx /path/to/nginx
 ```
 
-Он проверяет HTTPS, canonical v8, ETag после аутентификации, robots.txt, буквальное сравнение
+Он проверяет HTTPS, v8 и v9, ETag после аутентификации, robots.txt, буквальное сравнение
 путей, неоднозначные и некорректные заголовки Authorization, rate limit и ответы 403/noindex.
 Тест также запускается в GitHub Actions. В рабочие API-пакеты не входят полный inventory, административные
 ключи, исходные пути SSH-ключей или машинные пароли HTTPS-цепочек. Работающий API получает

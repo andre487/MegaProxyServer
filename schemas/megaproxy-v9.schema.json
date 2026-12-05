@@ -1,0 +1,546 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/andre487/MegaProxyConfig/main/schemas/megaproxy-v9.schema.json",
+  "title": "MegaProxy portable configuration, version 9",
+  "type": "object",
+  "properties": {
+    "schema": {
+      "type": "string",
+      "enum": [
+        "net.megaproxy487.config",
+        "dev.megaproxy.config"
+      ]
+    },
+    "version": {
+      "const": 9
+    },
+    "passwordsIncluded": {
+      "type": "boolean"
+    },
+    "privateKeysIncluded": {
+      "type": "boolean"
+    },
+    "activeProfileId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "diagnosticLogLimitMb": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 100
+    },
+    "tls": {
+      "$ref": "#/$defs/tls",
+      "properties": {
+        "fingerprint": {
+          "deprecated": true,
+          "description": "Legacy document-wide preset. Prefer the receiving client's platform section; Android uses android.tls.fingerprint."
+        },
+        "customJa3": {
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.tls.customJa3 in Android configurations. Legacy paths remain accepted."
+        }
+      },
+      "type": "object"
+    },
+    "ssh": {
+      "$ref": "#/$defs/ssh"
+    },
+    "failover": {
+      "$ref": "#/$defs/failover"
+    },
+    "routing": {
+      "$ref": "#/$defs/routing"
+    },
+    "profiles": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/profile"
+      },
+      "maxItems": 1000,
+      "minItems": 1
+    },
+    "subscription": {
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/configSubscription"
+        }
+      ]
+    },
+    "alwaysOnProfileId": {
+      "deprecated": true,
+      "description": "Deprecated location for Android. Use android.alwaysOnProfileId in Android configurations. Legacy paths remain accepted."
+    }
+  },
+  "required": [
+    "schema",
+    "version",
+    "profiles"
+  ],
+  "additionalProperties": true,
+  "$defs": {
+    "profile": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 256,
+          "minLength": 1
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "color": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "countryCode": {
+          "type": "string",
+          "maxLength": 2,
+          "pattern": "^([A-Z]{2})?$"
+        },
+        "proxy": {
+          "anyOf": [
+            { "$ref": "#/$defs/proxy" },
+            {
+              "type": "object",
+              "required": ["type"],
+              "properties": {
+                "type": {
+                  "type": "string",
+                  "pattern": "\\S",
+                  "not": { "$ref": "#/$defs/proxy/properties/type" }
+                }
+              },
+              "description": "An unrecognized transport is opaque. Skip this profile with a warning."
+            }
+          ]
+        },
+        "tls": {
+          "$ref": "#/$defs/tls"
+        },
+        "dns": {
+          "$ref": "#/$defs/dns"
+        },
+        "routing": {
+          "$ref": "#/$defs/routing"
+        }
+      },
+      "required": [
+        "id",
+        "proxy"
+      ],
+      "additionalProperties": true
+    },
+    "proxy": {
+      "type": "object",
+      "properties": {
+        "type": {
+          "type": "string",
+          "enum": [
+            "HTTPS",
+            "SOCKS5",
+            "HTTPS_JUMP",
+            "SSH",
+            "SSH_JUMP",
+            "MASQUE"
+          ]
+        },
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^(?:[^\\s/:@?#\\\\]+|\\[?(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\\]?)$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 4096
+        },
+        "password": {
+          "type": "string",
+          "maxLength": 16384,
+          "pattern": "^[^\\r\\n]*$"
+        },
+        "privateKey": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "allowInvalidProxyCertificate": {
+          "type": "boolean"
+        },
+        "sshProfile": {
+          "type": "string",
+          "enum": [
+            "DEFAULT",
+            "OPENSSH_TERMUX",
+            "CONNECTBOT",
+            "JUICESSH",
+            "TERMIUS_ANDROID"
+          ]
+        },
+        "trustedHostKey": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "acceptAnyHostKey": {
+          "type": "boolean"
+        },
+        "jump": {
+          "$ref": "#/$defs/jump"
+        },
+        "preferHttp3": {
+          "type": "boolean",
+          "default": false,
+          "description": "Optional HTTP/3 alpha preference for HTTPS and HTTPS_JUMP profiles. Try MASQUE over QUIC on the same host and numeric UDP port; Jump uses authenticated CONNECT-UDP through the first node with remote exit-host DNS. If either node lacks HTTP/3, required settings or usable datagram/path MTU, select HTTPS over TCP for the entire chain, keeping Jump mandatory. Certificate and authentication errors are terminal. Transport stays fixed for the session. HTTPS fallback blocks ordinary UDP; DNS may still use DoH. Ignored for other types; explicit MASQUE never falls back. Unsupported QUIC fingerprints use HTTPS. Firefox Jump falls back because its DATAGRAM limit cannot fit encapsulated QUIC."
+        },
+        "knockHost": {
+          "anyOf": [
+            {
+              "const": ""
+            },
+            {
+              "type": "string",
+              "maxLength": 253,
+              "minLength": 1,
+              "pattern": "^(?:[^\\s/:@?#\\\\]+|\\[?(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\\]?)$"
+            }
+          ],
+          "description": "Optional shared HTTPS proxy authentication-check hostname/IP, without scheme, path or port. Empty explicitly disables it. Clients prefer this key over legacy profiles[].browser.knockHost, including when empty. Android uses it only in regular HTTPS/TCP diagnostics; an unmasked CONNECT 407 proves authentication rejection, while 200, timeouts and HTML do not prove a decoy. Never bypass the proxy for this check or log addresses/credentials.",
+          "default": ""
+        },
+        "preferHttp2": {
+          "type": "boolean",
+          "default": false,
+          "description": "Prefer HTTP/2 for HTTPS transports. preferHttp3 also enables HTTP/2 fallback where supported."
+        }
+      },
+      "required": [
+        "type",
+        "host",
+        "port"
+      ],
+      "additionalProperties": true,
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "enum": [
+                  "HTTPS_JUMP",
+                  "SSH_JUMP"
+                ]
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "required": [
+              "jump"
+            ],
+            "properties": {
+              "jump": {
+                "$ref": "#/$defs/jump"
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "type": {
+                "const": "SOCKS5"
+              }
+            },
+            "required": [
+              "type"
+            ]
+          },
+          "then": {
+            "properties": {
+              "username": {
+                "type": "string",
+                "pattern": "^[^\\r\\n]*$"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "username": {
+                "type": "string",
+                "pattern": "^[^:\\r\\n]*$"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "jump": {
+      "type": "object",
+      "properties": {
+        "host": {
+          "type": "string",
+          "maxLength": 253,
+          "minLength": 1,
+          "pattern": "^(?:[^\\s/:@?#\\\\]+|\\[?(?:[0-9a-fA-F]{0,4}:){2,7}[0-9a-fA-F]{0,4}\\]?)$"
+        },
+        "port": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 65535
+        },
+        "sameAuthentication": {
+          "type": "boolean",
+          "default": true
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 4096,
+          "pattern": "^[^:\\r\\n]*$"
+        },
+        "password": {
+          "type": "string",
+          "maxLength": 16384,
+          "pattern": "^[^\\r\\n]*$"
+        },
+        "privateKey": {
+          "type": "string",
+          "maxLength": 65536
+        },
+        "trustedHostKey": {
+          "type": "string",
+          "maxLength": 256
+        },
+        "acceptAnyHostKey": {
+          "type": "boolean"
+        },
+        "allowInvalidProxyCertificate": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "host",
+        "port"
+      ],
+      "additionalProperties": true
+    },
+    "tls": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "enum": [
+            "DEFAULT",
+            "CHROME_ANDROID",
+            "FIREFOX_ANDROID",
+            "EDGE_ANDROID",
+            "RANDOMIZED",
+            "SAMSUNG_INTERNET",
+            "YANDEX_BROWSER",
+            "CUSTOM"
+          ],
+          "description": "Portable preset identifier. Clients map supported presets to their transport implementation. Unsupported values reset to DEFAULT with an import notice."
+        },
+        "customJa3": {
+          "type": "string",
+          "maxLength": 8192,
+          "description": "Custom handshake JA3. Consumers supporting custom fingerprints validate its semantics and transport compatibility."
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "routing": {
+      "type": "object",
+      "properties": {
+        "bypassLocalNetworks": {
+          "type": "boolean",
+          "default": true
+        },
+        "allowIpv6": {
+          "type": "boolean",
+          "default": false,
+          "description": "Profile permission for IPv6 destinations through this proxy."
+        },
+        "systemAllowIpv6": {
+          "type": "boolean",
+          "default": false,
+          "description": "Root routing option: allow IPv6 destinations through the system connection."
+        },
+        "routeAllApps": {
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.routing.routeAllApps at the same document or profile level in Android configurations. Legacy paths remain accepted."
+        },
+        "selectedPackages": {
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.routing.selectedPackages at the same document or profile level in Android configurations. Legacy paths remain accepted."
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "dns": {
+      "type": "object",
+      "properties": {
+        "provider": {
+          "type": "string",
+          "enum": [
+            "CLOUDFLARE",
+            "GOOGLE",
+            "QUAD9",
+            "YANDEX",
+            "YANDEX_SAFE",
+            "YANDEX_FAMILY",
+            "CUSTOM"
+          ]
+        },
+        "customDohUrl": {
+          "type": "string",
+          "maxLength": 2048
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "ssh": {
+      "type": "object",
+      "properties": {
+        "fingerprint": {
+          "type": "string",
+          "enum": [
+            "DEFAULT",
+            "OPENSSH_TERMUX",
+            "CONNECTBOT",
+            "JUICESSH",
+            "TERMIUS_ANDROID"
+          ],
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.ssh.fingerprint in Android configurations. Legacy paths remain accepted."
+        },
+        "authMode": {
+          "type": "string",
+          "enum": [
+            "AUTO",
+            "PASSWORD_ONLY",
+            "KEY_ONLY"
+          ]
+        },
+        "keepaliveSeconds": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3600,
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.ssh.keepaliveSeconds in Android configurations. Legacy paths remain accepted."
+        },
+        "maxChannels": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256,
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.ssh.maxChannels in Android configurations. Legacy paths remain accepted."
+        },
+        "rotationMinutes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1440,
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.ssh.rotationMinutes in Android configurations. Legacy paths remain accepted."
+        },
+        "rotationMb": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10240,
+          "deprecated": true,
+          "description": "Deprecated location for Android. Use android.ssh.rotationMb in Android configurations. Legacy paths remain accepted."
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "failover": {
+      "type": "object",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": [
+            "DISABLED",
+            "SELECTED",
+            "ALL"
+          ]
+        },
+        "profileIds": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "minLength": 1
+          },
+          "maxItems": 1000,
+          "uniqueItems": true
+        }
+      },
+      "required": [],
+      "additionalProperties": true
+    },
+    "configSubscription": {
+      "type": "object",
+      "properties": {
+        "url": {
+          "type": "string",
+          "pattern": "^https://",
+          "maxLength": 2048
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "password": {
+          "type": "string",
+          "maxLength": 1024
+        },
+        "intervalMinutes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10080
+        },
+        "enabled": {
+          "type": "boolean"
+        },
+        "fallbackUrls": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^https://",
+            "maxLength": 2048
+          },
+          "maxItems": 7,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "url"
+      ],
+      "additionalProperties": true
+    }
+  },
+  "description": "Shared fields only. Platform-named extension objects at document and profile level are validated by the owning application. Unsupported fields are reported and discarded by receivers."
+}

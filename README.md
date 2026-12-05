@@ -68,7 +68,7 @@ transfer `.generated/configs/MegaProxy.json` privately, and import it in the app
 run **Test**, verify any SSH host-key prompt, then connect and approve Android VPN access.
 
 The exporter produces JSON v7 for basic profiles and v8 when HTTPS Jump, HTTP/3 or SOCKS5
-is configured; the configuration API always returns v8. Server-side SNI chains are ordinary
+is configured; the configuration API serves v9 by default and v8 to legacy clients. Server-side SNI chains are ordinary
 HTTPS profiles. Client-side SSH and HTTPS Jump profiles use only declared inventory pairs.
 Direct SSH profiles require `services.ssh.generate_profile: true` (default: false).
 See the [complete jump inventory example](inventory.jumps.example.yml) and the
