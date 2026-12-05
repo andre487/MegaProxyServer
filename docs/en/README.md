@@ -119,6 +119,22 @@ Bootstrap accepts comma-separated exact inventory host names for `--limit`; the 
 The fresh login check respects local SSH configuration and reports SSH or sudo errors. A later proxy
 installation failure does not switch completed hosts back to root.
 
+### Connect Ansible through an SSH jump host
+
+Add `jump_host` to the target server’s `admin` settings. This fragment of [inventory.example.yml](../../inventory.example.yml) uses a bastion on port 2222:
+
+```yaml
+hosts:
+  proxy_eu:
+    address: 203.0.113.10
+    admin:
+      jump_host: ops@bastion.example.net:2222
+```
+
+Use `[user@]host[:port]` or an SSH alias from the control machine’s `~/.ssh/config`. Enclose IPv6 addresses in brackets, for example `ops@[2001:db8::10]:2222`. OpenSSH uses the SSH agent or the bastion’s `IdentityFile` for authentication. The `admin.user`, `port` and `private_key_file` settings apply to the target server.
+
+Bootstrap and Ansible SSH connections use this route. The bastion must allow TCP forwarding to the target’s administrative SSH port. Configure client-facing SSH jump profiles separately in `settings.ssh_jump_pairs`.
+
 ## Commands and inventory
 
 Use `./mega-proxy --help` and `./mega-proxy COMMAND --help` for commands and options.

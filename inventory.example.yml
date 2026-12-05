@@ -19,6 +19,7 @@ hosts:
     address: 203.0.113.10
     admin:
       user: deploy
+      # jump_host: ops@bastion.example.net:2222
       bootstrap_user: root
       port: 22
       private_key_file: ~/.ssh/id_ed25519
