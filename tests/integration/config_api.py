@@ -97,10 +97,13 @@ def main() -> None:
             assert headers["Cache-Control"] == "private, no-store"
             assert "noindex" in headers["X-Robots-Tag"]
             assert "WWW-Authenticate" not in headers
-            assert json.loads(body)["version"] == 8
+            assert json.loads(body)["version"] == 9
             etag = headers["ETag"]
             status, headers, body = request(api.path, {"Authorization": authorization, "X-MegaProxy-Client": "browser_firefox", "If-None-Match": etag})
             assert status == 304
+            status, headers, body = request(api.path, {"Authorization": authorization, "X-MegaProxy-Client": "browser_firefox",
+                                                     "X-MegaProxy-Version": "1.2.8", "If-None-Match": etag})
+            assert status == 200 and json.loads(body)["version"] == 8
             for path, auth, method in ((api.path, "Basic bad", "GET"), ("//api/config", authorization, "GET"),
                                        (api.path + "?x=1", authorization, "GET"), (api.path, authorization, "POST")):
                 status, headers, body = request(path, {"Authorization": auth}, method)
@@ -126,7 +129,7 @@ def main() -> None:
             assert all(status == 403 for status, _, _ in limited_responses)
             assert any(body != b"Forbidden\n" for _, _, body in limited_responses)
             assert all("WWW-Authenticate" not in headers for _, headers, _ in limited_responses)
-            print("HTTPS/nginx integration passed: TLS, v8, ETag, exact paths, duplicate/malformed headers, rate limiting and fail-closed responses.")
+            print("HTTPS/nginx integration passed: TLS, v8/v9, ETag, exact paths, duplicate/malformed headers, rate limiting and fail-closed responses.")
         finally:
             process.terminate()
             process.wait(timeout=5)

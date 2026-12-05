@@ -9,7 +9,7 @@ from threading import Thread
 import pytest
 from jsonschema import Draft202012Validator
 
-from megaproxy_server import config_api, config_bundle
+from megaproxy_server import config_api, config_bundle, config_generators
 from megaproxy_server.config_api import AccessDenied, render_config, serve, user_id
 from megaproxy_server.config_bundle import build_bundle, public_url, validate_config, write_bundle
 from megaproxy_server.inventory import ansible_inventory, write_ansible_inventory
@@ -98,7 +98,7 @@ def test_generated_transports_are_opt_in_and_client_compatible(inventory, tmp_pa
     chromium = render_config(bundle, alice.name, alice.password, "browser_chromium")
     assert any(p["proxy"]["type"] == "SOCKS5" for p in firefox["profiles"])
     assert not any(p["proxy"]["type"] == "SOCKS5" for p in chromium["profiles"])
-    android = render_config(bundle, alice.name, alice.password, "android")
+    android = render_config(bundle, alice.name, alice.password, "android", version="1.4.0")
     assert any(p["proxy"]["type"] == "SOCKS5" for p in android["profiles"])
     Draft202012Validator(json.loads((config_bundle.ROOT / "schemas/android-v8.schema.json").read_text())).validate(android)
     from megaproxy_server.export import export_profiles
@@ -331,7 +331,7 @@ def test_bundle_has_no_plaintext_secrets_and_is_idempotent(inventory, tmp_path):
     bundle = json.loads(original)
     alice = inventory.users.https[0]
     document = render_config(bundle, alice.name, alice.password)
-    assert document["version"] == 8
+    assert document["version"] == 9
     assert len(document["profiles"]) == 9
     for item in document["profiles"]:
         proxy = item["proxy"]
@@ -464,6 +464,7 @@ def test_http_access_robots_and_conditional_authentication(inventory, tmp_path, 
         assert document["subscription"]["url"] == url
         assert document["subscription"]["fallbackUrls"] == ["https://[2001:db8::4]/api/config"]
         assert document["subscription"]["password"] == alice.password
+        assert document["version"] == 9
         etag = headers["ETag"]
         assert request(headers={"Authorization": authorization, "If-None-Match": etag})[0] == 304
         assert request(headers={"Authorization": "Basic YWxpY2U6d3Jvbmc=", "If-None-Match": etag})[0] == 403
@@ -472,6 +473,16 @@ def test_http_access_robots_and_conditional_authentication(inventory, tmp_path, 
         assert all(item["proxy"]["type"] == "HTTPS" for item in json.loads(body)["profiles"])
         assert "private-key-secret" not in body.decode()
         assert request(headers={"Authorization": authorization, "X-MegaProxy-Version": "new", "If-None-Match": etag})[0] == 200
+        for client, version, expected in [
+            ("browser_firefox", "1.2.8", 8), ("browser_firefox", "1.2.9", 9),
+            ("megaproxy_tools", "0+unreleased", 8), ("megaproxy_tools", "1796480651", 9),
+        ]:
+            client_headers = {"Authorization": authorization, "X-MegaProxy-Client": client,
+                              "X-MegaProxy-Version": version, "If-None-Match": etag}
+            status, headers, body = request(headers=client_headers)
+            assert status == 200 and json.loads(body)["version"] == expected
+            etag = headers["ETag"]
+            assert request(headers={**client_headers, "If-None-Match": etag})[0] == 304
         # A freshly replaced bundle is read by the next request, without retaining old secrets.
         inventory.users.https[0].password = "rotated-password-789"
         write_bundle(inventory, path)
@@ -548,13 +559,16 @@ def test_all_config_fields_and_client_projection(inventory):
     assert "bypass" not in full["profiles"][0]["browser"]
     assert full["profiles"][0]["browser"]["authMode"] == "challenge"
     assert full["profiles"][0]["browser"]["knockHost"] == "knock.example"
-    assert full["tls"]["customJa3"] != full["profiles"][-1]["tls"]["customJa3"]
+    assert full["android"]["tls"]["customJa3"] != full["profiles"][-1]["tls"]["customJa3"]
+    legacy = render_config(bundle, alice.name, alice.password, "android", version="1.4.0")
+    assert "tls" not in full and "android" not in legacy
+    assert full["android"] == {"version": 1, "tls": legacy["tls"]}
     browser = render_config(bundle, alice.name, alice.password, "browser_firefox")
     assert {item["proxy"]["type"] for item in browser["profiles"]} == {"HTTPS", "SOCKS5"}
     assert "activeProfileId" not in browser and "browser" not in browser
     assert "browser" not in render_config(bundle, alice.name, alice.password, "android")
     baseline = json.loads((Path(__file__).parents[1] / "schemas/android-v8.schema.json").read_text())
-    Draft202012Validator(baseline).validate(render_config(bundle, alice.name, alice.password, "android"))
+    Draft202012Validator(baseline).validate(legacy)
 
 
 @pytest.mark.parametrize("override", [{"tls": {"fingerprint": "INVALID"}}, {"subscription": {"url": "https://untrusted.example"}}, {"profiles": [{"id": "bad", "proxy": {"type": "HTTP", "host": "example.com", "port": 80}}]}])
@@ -602,9 +616,10 @@ def test_bootstrap_pause_and_secret_export_preferences(inventory):
     assert render_config(bundle, alice.name, alice.password, url=bundle["urls"][0])["subscription"]["url"] == bundle["urls"][0]
 
 
-def test_schema_lock_is_pinned_and_matches_committed_files():
+@pytest.mark.parametrize("filename", ["megaproxy-config.lock.json", "megaproxy-config-v9.lock.json"])
+def test_schema_lock_is_pinned_and_matches_committed_files(filename):
     directory = Path(__file__).parents[1] / "schemas"
-    lock = json.loads((directory / "megaproxy-config.lock.json").read_text())
+    lock = json.loads((directory / filename).read_text())
     assert len(lock["commit"]) == 40
     for filename, digest in lock["sha256"].items():
         assert hashlib.sha256((directory / filename).read_bytes()).hexdigest() == digest
@@ -658,3 +673,16 @@ def test_legacy_knock_normalization_prefers_shared_explicit_empty():
     item["proxy"]["knockHost"] = ""
     normalize_knock_host(item)
     assert item["browser"]["knockHost"] == ""
+
+@pytest.mark.parametrize(("client", "version", "expected"), [
+    ("", "", 9), ("unknown", "1.0.0", 9), ("android", "", 9),
+    ("android", "1.4.0", 8), ("android_megaproxy", "1.5.0", 9),
+    ("android", "1.6.0-n123", 9), ("browser_firefox", "invalid", 8),
+    ("browser_chromium", "1.2.8", 8), ("browser_chromium", "1.2.10", 9),
+    ("megaproxy_tools", "", 9), ("megaproxy_tools", "0+unreleased", 8),
+    ("megaproxy_tools", "1796377214", 8), ("megaproxy_tools", "1796377215", 9),
+    ("megaproxy_tools", "1796480651", 9), ("megaproxy_tools", "1.5.0", 8),
+    ("megaproxy_tools", "9" * 5000, 8),
+])
+def test_client_format_selection(client, version, expected):
+    assert config_generators.for_client(client, version)({})["version"] == expected

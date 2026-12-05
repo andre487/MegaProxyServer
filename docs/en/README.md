@@ -334,13 +334,13 @@ servers. Exports contain plaintext passwords and private keys; handle them as se
 
 Optional `services.config_api` deploys personalized HTTPS configuration feeds to separate,
 equal peers. See the [inventory example](../../inventory.config-api.example.yml) and
-[configuration API guide (Russian)](../ru/config-api.md). Feeds use canonical v8, scrypt access
+[configuration API guide (Russian)](../ru/config-api.md). Feeds use v9 by default (v8 for legacy clients), scrypt access
 verification, password-encrypted SSH secrets, client projections, bootstrap subscriptions and
 authenticated ETags. `/robots.txt` is public; other paths and invalid credentials return 403.
 
 The [exporter](../../src/megaproxy_server/export.py) writes schema `net.megaproxy487.config`
 v7 for basic HTTPS/SSH profiles and v8 when `https_jump_pairs`, HTTP/3 or SOCKS5 is configured.
-MASQUE profiles require HTTP/3. The configuration API always returns canonical v8 and filters
+MASQUE profiles require HTTP/3. The configuration API selects v9 by default or v8 for legacy clients and filters
 profiles for the requested client; browser projections omit SSH, jump and MASQUE profiles.
 
 ### Import and connect

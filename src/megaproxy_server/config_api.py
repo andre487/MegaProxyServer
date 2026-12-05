@@ -18,8 +18,10 @@ from cryptography.exceptions import InvalidTag
 from cryptography.hazmat.primitives.ciphers.aead import AESGCM
 
 if __package__:
+    from . import config_generators
     from .config_format import configuration, https_jump_profile, normalize_knock_host, profile
 else:
+    import config_generators
     from config_format import configuration, https_jump_profile, normalize_knock_host, profile
 
 ROBOTS = b"User-agent: *\nDisallow: /\n"
@@ -65,8 +67,13 @@ def unlock(bundle: dict[str, Any], username: str, password: str) -> dict[str, An
     return json.loads(plaintext)
 
 
-def render_config(bundle: dict[str, Any], username: str, password: str, client: str = "", *, url: str | None = None, interval: int = 60) -> dict[str, Any]:
+def render_config(bundle: dict[str, Any], username: str, password: str, client: str = "", *, version: str = "", url: str | None = None, interval: int = 60) -> dict[str, Any]:
     payload = unlock(bundle, username, password)
+    snapshot = build_snapshot(bundle, payload, username, password, client, url=url, interval=interval)
+    return config_generators.for_client(client, version)(snapshot)
+
+
+def build_snapshot(bundle, payload, username, password, client, *, url, interval=60):
     profiles = []
     chain_profiles = []
     direct_https = {}
@@ -149,10 +156,9 @@ def render_config(bundle: dict[str, Any], username: str, password: str, client: 
         for key in ("tls", "dns"):
             if item.get(key) == defaults[key]:
                 item.pop(key)
-    result["version"] = 8
     overrides = payload["client_config"]
     result.update({k: v for k, v in overrides.items() if k in {"tls", "passwordsIncluded", "privateKeysIncluded"}})
-    result["profiles"] = profiles + overrides.get("profiles", [])
+    result["profiles"] = profiles + deepcopy(overrides.get("profiles", []))
     for item in result["profiles"]:
         normalize_knock_host(item)
     if client in {"browser_chromium", "browser_firefox"}:
@@ -262,7 +268,7 @@ class ConfigHandler(BaseHTTPRequestHandler):
                 raise ValueError("Unsupported bundle")
             client = self.headers.get("X-MegaProxy-Client", "")
             version = self.headers.get("X-MegaProxy-Version", "")
-            result = render_config(bundle, username, password, client, url=self.server.public_url, interval=self.server.interval)
+            result = render_config(bundle, username, password, client, version=version, url=self.server.public_url, interval=self.server.interval)
             body = json.dumps(result, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
             if len(body) > MAX_RESPONSE:
                 raise ValueError("Response exceeds client limit")

@@ -100,7 +100,7 @@
     owner: root
     group: megaproxy-config-api
     mode: "0640"
-  loop: [config_api.py, config_format.py]
+  loop: [config_api.py, config_format.py, config_generators.py]
   notify: Restart config API
 
 - name: Install hashed access records and encrypted SSH secrets
