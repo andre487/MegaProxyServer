@@ -125,6 +125,22 @@ cd MegaProxyServer
 пользователи прокси сохраняются. Завершение bootstrap фиксируется отдельно для каждого хоста,
 поэтому ошибка последующей установки прокси не возвращает подключение к root.
 
+### Подключение Ansible через SSH jump-хост
+
+В разделе `admin` целевого сервера добавьте `jump_host`. Например, фрагмент [inventory.example.yml](../../inventory.example.yml) для подключения через бастион на порту 2222:
+
+```yaml
+hosts:
+  proxy_eu:
+    address: 203.0.113.10
+    admin:
+      jump_host: ops@bastion.example.net:2222
+```
+
+Формат — `[user@]host[:port]`. Подойдёт и SSH-псевдоним из `~/.ssh/config` управляющей машины. Для IPv6 используйте квадратные скобки, например `ops@[2001:db8::10]:2222`. Ключ бастиона выбирает OpenSSH через SSH-агент или `IdentityFile` для бастиона. Поля `admin.user`, `port` и `private_key_file` относятся к целевому серверу.
+
+Маршрут используют bootstrap и SSH-подключения Ansible. Бастион должен разрешать TCP-подключение к административному SSH-порту сервера. Клиентские SSH-цепочки задаются отдельно в `settings.ssh_jump_pairs`.
+
 ## Команды и inventory
 
 Команды и параметры доступны в `./mega-proxy --help` и `./mega-proxy COMMAND --help`.

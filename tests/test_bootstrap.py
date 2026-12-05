@@ -87,6 +87,8 @@ def test_password_inventory_is_private_temporary_and_host_scoped(monkeypatch):
         hosts = YAML(typ='safe').load(path)['all']['hosts']
         assert set(hosts) == {'new'}
         variables = hosts['new']
+        assert '-o ProxyJump=ops@bastion:2222' in variables['ansible_ssh_common_args']
+        assert '-o PubkeyAuthentication=no' in variables['ansible_ssh_common_args']
         assert variables['ansible_password'] == 'root-secret'
         assert variables['ansible_user'] == 'root'
         assert 'root-secret' not in ' '.join(command)
@@ -96,6 +98,7 @@ def test_password_inventory_is_private_temporary_and_host_scoped(monkeypatch):
     unrelated = source.hosts['new'].model_copy(deep=True)
     unrelated.admin.public_key = ''
     unrelated.admin.private_key_file = '/missing/unrelated-key'
+    source.hosts['new'].admin.jump_host = 'ops@bastion:2222'
     source.hosts['unrelated'] = unrelated
     assert module.run_phase(source, 'new', 'account', 'root-secret') == 0
     assert not paths[0].exists()
@@ -195,3 +198,27 @@ def test_probe_reports_timeout(monkeypatch, capsys):
     monkeypatch.setattr(module.sp, 'run', run)
     assert not module.check_admin(inventory().hosts['new'], report_error=True)
     assert 'timed out' in capsys.readouterr().err
+
+@pytest.mark.parametrize("destination", ["bastion-alias", "ops@bastion.example:2222", "ops@[2001:db8::1]:22"])
+def test_inventory_jump_reaches_ansible_and_probe(monkeypatch, destination):
+    data = inventory().model_dump()
+    data["hosts"]["new"]["admin"]["jump_host"] = destination
+    inv = Inventory.model_validate(data)
+    args = module.ansible_inventory(inv)["all"]["hosts"]["new"]["ansible_ssh_common_args"]
+    assert args.split()[:2] == ["-o", f"ProxyJump={destination}"]
+
+    def run(command, **kwargs):
+        assert f"ProxyJump={destination}" in command
+        assert command[-2] == inv.hosts["new"].address
+        return SimpleNamespace(returncode=0)
+
+    monkeypatch.setattr(module.sp, "run", run)
+    assert module.check_admin(inv.hosts["new"])
+
+
+@pytest.mark.parametrize("destination", ["-Fconfig", "host -o Example", "ops@host:65536", "ops@[1:2]", "host\nextra"])
+def test_inventory_rejects_invalid_jump(destination):
+    data = inventory().model_dump()
+    data["hosts"]["new"]["admin"]["jump_host"] = destination
+    with pytest.raises(ValueError):
+        Inventory.model_validate(data)

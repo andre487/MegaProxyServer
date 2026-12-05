@@ -4,7 +4,7 @@ import ipaddress
 import re
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from .gost_auth import GOST_AUTH_PORT
 
@@ -15,12 +15,35 @@ RESERVED_SSH_USERS = {"root", "admin", "ansible", "ubuntu", "debian", "ec2-user"
 
 class AdminAccess(BaseModel):
     user: str = Field(min_length=1, pattern=r"^[a-z_][a-z0-9_-]*$")
+    jump_host: str | None = None
     bootstrap_user: str | None = None
     bootstrap_auth: Literal["key", "password"] = "key"
     bootstrap_private_key_file: str | None = None
     port: Port = 22
     private_key_file: str
     public_key: str = ""
+
+    @field_validator("jump_host")
+    @classmethod
+    def validate_jump_host(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        match = re.fullmatch(
+            r"(?:[a-zA-Z0-9_][a-zA-Z0-9_.-]*@)?"
+            r"([a-zA-Z0-9_][a-zA-Z0-9_.-]*|\[[0-9a-fA-F:.]+\])(?::([0-9]{1,5}))?", value
+        )
+        if not match or value.lower() == "none":
+            raise ValueError("jump_host must be an SSH destination: [user@]host[:port]")
+        host, port = match.groups()
+        if host.startswith("["):
+            ipaddress.IPv6Address(host[1:-1])
+        if port and not 1 <= int(port) <= 65535:
+            raise ValueError("jump_host port must be between 1 and 65535")
+        return value
+
+    @property
+    def jump_arg(self) -> str:
+        return f"-o ProxyJump={self.jump_host}" if self.jump_host else ""
 
     @model_validator(mode="after")
     def forbid_root(self) -> AdminAccess:
@@ -186,6 +209,8 @@ class Host(BaseModel):
 
     @model_validator(mode="after")
     def validate_users(self) -> Host:
+        if self.local and self.admin.jump_host:
+            raise ValueError("jump_host requires a remote host")
         https = self.services.https
         if https and https.enabled and https.socks5.enabled:
             ports = {self.admin.port, https.port, 18080, GOST_AUTH_PORT}

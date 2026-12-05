@@ -290,6 +290,10 @@ def ansible_inventory(inventory: Inventory) -> dict[str, Any]:
             variables["megaproxy_config_api_url"] = public_url(host.services.config_api)
         if host.local:
             variables["ansible_ssh_common_args"] = LOCAL_SSH_ARGS
+        elif host.admin.jump_host:
+            variables["ansible_ssh_common_args"] = (
+                host.admin.jump_arg + " {{ lookup('ansible.builtin.env', 'ANSIBLE_SSH_COMMON_ARGS') }}"
+            )
         if https and https.enabled:
             variables["megaproxy_gost_auth_port"] = GOST_AUTH_PORT
             variables["megaproxy_https_public_routes"] = variables_public_routes

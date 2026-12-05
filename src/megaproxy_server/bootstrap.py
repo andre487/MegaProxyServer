@@ -4,8 +4,8 @@ import getpass
 import os
 import shlex
 import subprocess as sp
-import tempfile
 import sys
+import tempfile
 from pathlib import Path
 
 from ruamel.yaml import YAML
@@ -31,6 +31,7 @@ def check_admin(host: Host, *, report_error: bool = False) -> bool:
         '-p', str(host.admin.port), '-i', str(Path(host.admin.private_key_file).expanduser()),
         *(shlex.split(LOCAL_SSH_ARGS) if host.local else []),
         *shlex.split(os.environ.get('ANSIBLE_SSH_ARGS', '')),
+        *shlex.split(host.admin.jump_arg),
         *shlex.split(os.environ.get('ANSIBLE_SSH_COMMON_ARGS', '')),
         *shlex.split(os.environ.get('ANSIBLE_SSH_EXTRA_ARGS', '')),
         '-l', host.admin.user, '--', '127.0.0.1' if host.local else host.address, 'sudo -n true',
@@ -60,7 +61,10 @@ def run_phase(inventory: Inventory, name: str, phase: str, password: str | None 
     if password is not None:
         variables['ansible_password'] = password
         variables['ansible_become_password'] = password
-        variables['ansible_ssh_common_args'] = '-o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive'
+        variables['ansible_ssh_common_args'] = (
+            '-o PubkeyAuthentication=no -o PreferredAuthentications=password,keyboard-interactive '
+            + variables.get('ansible_ssh_common_args', '')
+        ).rstrip()
     variables['megaproxy_bootstrap_phase'] = phase
     if host.local and phase == 'account':
         if os.geteuid() != 0:
